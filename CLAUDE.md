@@ -10,12 +10,12 @@ Vergleich der jährlichen Kosten zweier Autos ("behalten oder wechseln?"), gedac
 - Export/Import als JSON-Datei (`{ app, version: 1, general, cars }`); geladene Daten laufen immer durch `merge` (nur bekannte Felder, nur Text).
 - Nutzereingaben nur als Text ins DOM (kein `innerHTML`).
 
-## Aufbau (`index.html`)
-- `DEFAULTS`, `CAR_FIELDS`, `CATS`: Startwerte, Eingabefelder, Kostenposten
-- Rechenkern ohne DOM: `num`, `co2Tax`, `evWeightTax`, `carTax`, `energyPerYear`, `simulate`, `breakEven`
-- Laden/Speichern: `merge`, `load`, `save`, `exportFile`, `importFile`
-- Oberfläche: `buildCars`, `update`, `drawBars`, `drawLine`, `drawTable`
-- `START_YEAR = 2027`
+## Aufbau
+- `index.html`: nur Gerüst und Texte; `css/style.css`: Gestaltung
+- `js/core.js` (Rechenkern ohne DOM, auch in Node ladbar): `START_YEAR = 2027`, `DEFAULTS`, `TYPES`, `CATS`,
+  `num`, `co2Tax`, `evWeightTax`, `carTax`, `energyPerYear`, `simulate`, `breakEven`, `merge`
+- `js/app.js` (Oberfläche): `CAR_FIELDS`, `load`, `save`, `exportFile`, `importFile`, `buildCars`, `update`, `drawBars`, `drawLine`, `drawTable`
+- Klassische `<script src>`-Dateien, keine ES-Module: so funktioniert auch das Öffnen per `file://`
 
 ## Rechenmodell
 - Restwert(t) = (Preis − Abschlag) × (1 − Wertverlust)^t

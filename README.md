@@ -2,7 +2,7 @@
 
 **Behalten oder wechseln?** Dieser Rechner stellt zwei Autos gegenüber und zeigt, was jedes im Jahr wirklich kostet.
 
-Eine einzige HTML-Datei: ohne Installation, ohne Konto, ohne Server.
+Eine schlichte Webseite: ohne Installation, ohne Konto, ohne Server.
 
 ![Ergebnis und Diagramme des Rechners mit Beispielwerten](.github/screenshot.png)
 
@@ -59,7 +59,7 @@ Deine Eingaben bleiben in deinem Browser. Eine gespeicherte Datei liegt nur auf 
 
 ## 🚀 Starten
 
-**Lokal:** Repository herunterladen und `index.html` im Browser öffnen.
+**Lokal:** Repository herunterladen (*Code → Download ZIP*), entpacken und `index.html` im Browser öffnen. Die Ordner `css` und `js` müssen daneben liegen.
 
 **Online mit GitHub Pages:** *Settings → Pages → Deploy from a branch*, Branch `main`, Ordner `/ (root)`. Die Seite liegt dann unter `https://<nutzername>.github.io/<repository>/`.
 

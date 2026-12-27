@@ -13,6 +13,7 @@ Eine einzige HTML-Datei: ohne Installation, ohne Konto, ohne Server.
 - **Anschauliche Diagramme:** Kosten nach Posten und Verlauf über die Jahre
 - **Was wäre, wenn?** Kilometer und Spritpreis per Schieberegler verändern
 - **Ehrliche Ergebnisse:** eine Bandbreite zeigt, wie sicher der Unterschied ist
+- **Speichern und Laden als Datei:** Eingaben sichern oder auf ein anderes Gerät mitnehmen
 - **Für Handy und Computer,** hell und dunkel
 
 ## 🧭 So geht's

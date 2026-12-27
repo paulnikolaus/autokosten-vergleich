@@ -44,6 +44,7 @@ summary { cursor:pointer; font-size:.9rem; padding:4px 0; }
 details .fields { margin-top:8px; }
 button { font:inherit; font-size:.9rem; padding:7px 12px; border-radius:8px; border:1px solid var(--border);
   background:var(--surface); color:var(--ink); cursor:pointer; }
+.actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
 .dot { display:inline-block; width:11px; height:11px; border-radius:3px; margin-right:6px; }
 #headline { font-size:1.35rem; font-weight:650; margin:0 0 4px; overflow-wrap:anywhere; }
 .tiles { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:12px; }
@@ -104,7 +105,13 @@ tr.sum td { font-weight:650; }
   </section>
 
   <div class="cars" id="cars"></div>
-  <p><button type="button" id="reset">Auf Beispielwerte zurücksetzen</button></p>
+  <div class="actions">
+    <button type="button" id="export">Eingaben speichern (Datei)</button>
+    <button type="button" id="import">Eingaben laden (Datei)</button>
+    <input type="file" id="importFile" accept=".json,application/json" hidden>
+    <button type="button" id="reset">Auf Beispielwerte zurücksetzen</button>
+  </div>
+  <p class="muted">Mit der Datei lassen sich die Eingaben sichern oder auf ein anderes Gerät mitnehmen.</p>
 
   <section class="card" id="results" aria-live="polite">
     <p id="warn"></p>
@@ -303,19 +310,54 @@ const eur = x => Math.round(x).toLocaleString("de-DE") + " €";
 const clone = o => JSON.parse(JSON.stringify(o));
 let state = load();
 
-function load() {
+// Gespeicherte oder importierte Daten auf bekannte Felder und Textwerte beschränken
+function merge(saved) {
   const s = clone(DEFAULTS);
-  try {
-    const saved = JSON.parse(localStorage.getItem(STORE_KEY));
-    if (saved) {
-      Object.assign(s.general, saved.general);
-      s.cars.forEach((c,i) => Object.assign(c, saved.cars?.[i]));
+  const take = (target, src) => {
+    if (!src || typeof src !== "object") return;
+    for (const k of Object.keys(target)) {
+      const v = src[k];
+      if (typeof v === "string" || (typeof v === "number" && Number.isFinite(v))) target[k] = String(v).slice(0, 40);
     }
-  } catch (e) { /* Speicher gesperrt oder defekt: Beispielwerte */ }
-  s.cars.forEach(c => { if (!TYPES[c.type]) c.type = "petrol"; });
+  };
+  if (saved && typeof saved === "object") {
+    take(s.general, saved.general);
+    s.cars.forEach((c,i) => take(c, Array.isArray(saved.cars) ? saved.cars[i] : null));
+  }
+  s.cars.forEach(c => { if (!TYPES[c.type]) c.type = "petrol"; c.name = c.name.slice(0, 30); });
   return s;
 }
+function load() {
+  try { return merge(JSON.parse(localStorage.getItem(STORE_KEY))); }
+  catch (e) { return merge(null); /* Speicher gesperrt oder defekt: Beispielwerte */ }
+}
 function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {} }
+
+function exportFile() {
+  const data = { app:"autokosten-vergleich", version:1, general:state.general, cars:state.cars };
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type:"application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = el("a", { href:url, download:`autokosten-${new Date().toISOString().slice(0,10)}.json` });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function importFile(file) {
+  if (!file) return;
+  if (file.size > 100000) { alert("Die Datei ist zu groß für eine Eingaben-Datei."); return; }
+  const reader = new FileReader();
+  reader.onload = () => {
+    let data;
+    try { data = JSON.parse(reader.result); } catch (e) { data = null; }
+    if (!data || typeof data !== "object" || !data.general || !Array.isArray(data.cars)) {
+      alert("Die Datei konnte nicht gelesen werden. Bitte eine Datei wählen, die mit „Eingaben speichern“ erstellt wurde.");
+      return;
+    }
+    if (!confirm("Alle aktuellen Eingaben durch die Werte aus der Datei ersetzen?")) return;
+    state = merge(data); $("#fuelSlider").value = 0; fillGeneral(); buildCars(); update();
+  };
+  reader.onerror = () => alert("Die Datei konnte nicht gelesen werden.");
+  reader.readAsText(file);
+}
 
 function el(tag, attrs = {}, ...kids) {
   const n = document.createElement(tag);
@@ -544,6 +586,9 @@ $("#reset").addEventListener("click", () => {
   if (!confirm("Alle Eingaben durch die Beispielwerte ersetzen?")) return;
   state = clone(DEFAULTS); $("#fuelSlider").value = 0; fillGeneral(); buildCars(); update();
 });
+$("#export").addEventListener("click", exportFile);
+$("#import").addEventListener("click", () => $("#importFile").click());
+$("#importFile").addEventListener("change", e => { importFile(e.target.files[0]); e.target.value = ""; });
 let resizeTimer;
 addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(update, 150); });
 

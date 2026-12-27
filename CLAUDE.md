@@ -7,11 +7,13 @@ Vergleich der jährlichen Kosten zweier Autos ("behalten oder wechseln?"), gedac
 - Statisch: kein Backend, keine externen Skripte, Schriften, Tracker oder API-Aufrufe.
 - Öffentliches Repository: keine persönlichen Daten in Code, Beispielen, Tests oder Commits.
 - Eingaben nur in `localStorage` (Schlüssel `autokosten-v1`), Zugriff immer in try/catch.
+- Export/Import als JSON-Datei (`{ app, version: 1, general, cars }`); geladene Daten laufen immer durch `merge` (nur bekannte Felder, nur Text).
 - Nutzereingaben nur als Text ins DOM (kein `innerHTML`).
 
 ## Aufbau (`index.html`)
 - `DEFAULTS`, `CAR_FIELDS`, `CATS`: Startwerte, Eingabefelder, Kostenposten
 - Rechenkern ohne DOM: `num`, `co2Tax`, `evWeightTax`, `carTax`, `energyPerYear`, `simulate`, `breakEven`
+- Laden/Speichern: `merge`, `load`, `save`, `exportFile`, `importFile`
 - Oberfläche: `buildCars`, `update`, `drawBars`, `drawLine`, `drawTable`
 - `START_YEAR = 2027`
 
@@ -32,7 +34,6 @@ Vergleich der jährlichen Kosten zweier Autos ("behalten oder wechseln?"), gedac
 
 ## Offene Ideen
 - Tests für den Rechenkern
-- JSON-Export/-Import
 - Preissteigerungen pro Jahr
 - Drittes Auto
 - Plug-in-Hybride und Hybride mit Diesel

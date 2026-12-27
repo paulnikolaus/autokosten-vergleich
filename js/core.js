@@ -1,7 +1,66 @@
 /* Rechenkern ohne DOM: Startwerte, Kfz-Steuer, Kosten über die Jahre, Prüfen geladener Daten */
 "use strict";
+
+/**
+ * Eingaben zur Nutzung, gelten für beide Autos. Alle Werte sind Text wie im Eingabefeld (z. B. "1,95").
+ * @typedef {Object} General
+ * @property {string} km         Kilometer pro Jahr
+ * @property {string} years      Betrachtungszeitraum in Jahren (1–20)
+ * @property {string} petrol     Super E10 in €/Liter (auch für Hybride)
+ * @property {string} diesel     Diesel in €/Liter
+ * @property {string} elHome     Strom zu Hause in €/kWh
+ * @property {string} elPublic   Strom öffentlich in €/kWh
+ * @property {string} homeShare  Anteil Laden zu Hause in %
+ * @property {string} interest   Zins auf das im Auto gebundene Geld in % p. a.
+ * @property {string} bandMaint  Unsicherheit Werkstattkosten in ± %
+ * @property {string} bandDepr   Unsicherheit Wertverlust in ± Prozentpunkten
+ */
+
+/**
+ * Eingaben zu einem Auto, ebenfalls als Text.
+ * @typedef {Object} Car
+ * @property {string} name        Anzeigename (höchstens 30 Zeichen)
+ * @property {string} type        Antrieb, ein Schlüssel aus {@link TYPES}
+ * @property {string} cons        Verbrauch in l/100 km
+ * @property {string} kwh         Stromverbrauch in kWh/100 km (Elektro, Plug-in-Hybrid)
+ * @property {string} eShare      Anteil elektrisch gefahren in % (Plug-in-Hybrid)
+ * @property {string} price       Kaufpreis bzw. heutiger Verkaufswert in €
+ * @property {string} markup      Sofortiger Wertverlust nach dem Kauf in € (Händlerabschlag)
+ * @property {string} oneoff      Einmalige Kosten wie Zulassung in €
+ * @property {string} depr        Wertverlust in % pro Jahr
+ * @property {string} insurance   Versicherung in €/Jahr
+ * @property {string} maint       Wartung und Reparaturen in €/Jahr
+ * @property {string} tyres       Reifen in €/Jahr
+ * @property {string} other       HU und Sonstiges in €/Jahr
+ * @property {string} regYear     Jahr der Erstzulassung
+ * @property {string} ccm         Hubraum in cm³
+ * @property {string} co2         CO₂-Ausstoß in g/km
+ * @property {string} weight      Zulässige Gesamtmasse in kg (Elektro)
+ * @property {string} taxOverride Kfz-Steuer laut Bescheid in €/Jahr; leer = berechnen
+ */
+
+/**
+ * Stand nach t Jahren.
+ * @typedef {Object} PathPoint
+ * @property {number} t      Jahre ab Start (0 = Kaufzeitpunkt)
+ * @property {Object<string, number>} cat  Aufsummierte Kosten je Posten aus {@link CATS} in €
+ * @property {number} total  Summe aller Posten in €
+ */
+
+/**
+ * Ergebnis von {@link simulate}.
+ * @typedef {Object} SimResult
+ * @property {number} years       Betrachtete Jahre
+ * @property {PathPoint[]} path   Stand für t = 0 … years
+ * @property {number} total       Gesamtkosten über den Zeitraum in €
+ * @property {number} annual      Durchschnittliche Kosten pro Jahr in €
+ * @property {number} residual    Restwert am Ende in €
+ */
+
+/** Erstes Kalenderjahr der Rechnung. Wichtig für die Kfz-Steuer von E-Autos. */
 const START_YEAR = 2027;
 
+/** Beispielwerte beim ersten Aufruf und nach „Zurücksetzen“: `general` vom Typ {@link General}, `cars` zwei {@link Car}. */
 const DEFAULTS = {
   general: { km:"15000", years:"6", petrol:"1,95", diesel:"2,20", elHome:"0,35", elPublic:"0,60",
              homeShare:"70", interest:"2", bandMaint:"30", bandDepr:"2" },
@@ -13,8 +72,10 @@ const DEFAULTS = {
   ]
 };
 
+/** Antriebsarten: Schlüssel → Anzeigename. */
 const TYPES = { petrol:"Benzin", diesel:"Diesel", hybrid:"Hybrid (Benzin)", phev:"Plug-in-Hybrid (Benzin)", ev:"Elektro" };
 
+/** Kostenposten als [Schlüssel, Anzeigename, CSS-Farbvariable]. Die Reihenfolge gilt auch für Diagramm und Tabelle. */
 const CATS = [
   ["loss","Wertverlust und Anschaffung","--s1"],
   ["energy","Sprit und Strom","--s2"],
@@ -25,6 +86,12 @@ const CATS = [
 ];
 
 /* ---------- Rechenkern (ohne DOM) ---------- */
+/**
+ * Liest eine Zahl aus einer Eingabe in deutscher Schreibweise.
+ * Versteht "1,95", "1.234,5", "15.000" und "15000". Leeres oder Unlesbares ergibt 0.
+ * @param {string|number|null|undefined} v
+ * @returns {number}
+ */
 function num(v) {
   if (typeof v === "number") return Number.isFinite(v) ? v : 0;
   let s = String(v ?? "").trim().replace(/\s/g,"");
@@ -33,8 +100,21 @@ function num(v) {
   const n = Number(s);
   return Number.isFinite(n) ? n : 0;
 }
+/**
+ * Begrenzt x auf den Bereich lo … hi.
+ * @param {number} x @param {number} lo @param {number} hi
+ * @returns {number}
+ */
 const clamp = (x,lo,hi) => Math.min(hi, Math.max(lo,x));
 
+/**
+ * CO₂-Anteil der Kfz-Steuer nach § 9 KraftStG (ohne Rundung).
+ * Ab Erstzulassung 2021 gestaffelt von 2,00 bis 4,00 € je g über 95 g/km,
+ * davor 2 € je g über einem Freibetrag von 95, 110 oder 120 g/km.
+ * @param {number} co2      CO₂-Ausstoß in g/km
+ * @param {number} regYear  Jahr der Erstzulassung (ab 2010)
+ * @returns {number} Betrag in €/Jahr
+ */
 function co2Tax(co2, regYear) {
   if (regYear >= 2021) {
     const steps = [[95,115,2.0],[115,135,2.2],[135,155,2.5],[155,175,2.9],[175,195,3.4],[195,Infinity,4.0]];
@@ -44,6 +124,12 @@ function co2Tax(co2, regYear) {
   return Math.max(0, co2 - free) * 2;
 }
 
+/**
+ * Kfz-Steuer eines E-Autos nach Gewicht: halber Gewichtstarif,
+ * je angefangene 200 kg 11,25 € (bis 2 t), 12,02 € (bis 3 t), 12,78 € (darüber).
+ * @param {number} kg  Zulässige Gesamtmasse
+ * @returns {number} Betrag in €/Jahr, abgerundet
+ */
 function evWeightTax(kg) {
   let sum = 0;
   for (let upper = 200; upper < kg + 200; upper += 200) {
@@ -52,7 +138,15 @@ function evWeightTax(kg) {
   return Math.floor(sum * 0.5);
 }
 
-// Kfz-Steuer in € für ein Kalenderjahr
+/**
+ * Kfz-Steuer eines Autos für ein Kalenderjahr.
+ * Ein Betrag laut Bescheid hat Vorrang. E-Autos mit Erstzulassung bis 2030 sind zehn Jahre,
+ * längstens bis Ende 2035, befreit. Verbrenner: Hubraum-Sockel (Benzin 2 €, Diesel 9,50 € je
+ * angefangene 100 cm³) plus CO₂-Anteil.
+ * @param {Car} car
+ * @param {number} year  Kalenderjahr, z. B. 2027
+ * @returns {number} Betrag in €
+ */
 function carTax(car, year) {
   if (String(car.taxOverride ?? "").trim() !== "") return Math.max(0, num(car.taxOverride));
   const reg = num(car.regYear);
@@ -66,6 +160,14 @@ function carTax(car, year) {
   return Math.floor(Math.ceil(Math.max(0,num(car.ccm)) / 100) * perHundred + co2Tax(num(car.co2), reg));
 }
 
+/**
+ * Kosten für Sprit und Strom in einem Jahr.
+ * Plug-in-Hybride fahren den Anteil `eShare` elektrisch, den Rest mit Benzin.
+ * Der Strompreis mischt Laden zu Hause und öffentlich nach `homeShare`.
+ * @param {Car} car
+ * @param {General} g
+ * @returns {number} Betrag in €/Jahr
+ */
 function energyPerYear(car, g) {
   const km = Math.max(0, num(g.km));
   const home = clamp(num(g.homeShare),0,100) / 100;
@@ -75,7 +177,16 @@ function energyPerYear(car, g) {
   return km / 100 * (share * num(car.kwh) * elPrice + (1 - share) * num(car.cons) * fuelPrice);
 }
 
-// Aufsummierte Kosten je Posten für t = 0..N
+/**
+ * Rechnet die aufsummierten Kosten eines Autos Jahr für Jahr durch.
+ * Restwert(t) = (Preis − Abschlag) × (1 − Wertverlust)^t. Zinsen fallen auf den Restwert
+ * des jeweiligen Vorjahres an. Preise bleiben über den Zeitraum gleich.
+ * @param {Car} car
+ * @param {General} g
+ * @param {{maint?: number, depr?: number}} [shift]  Für die Bandbreite: Werkstatt als Anteil
+ *   (0,3 = +30 %), Wertverlust in Prozentpunkten
+ * @returns {SimResult}
+ */
 function simulate(car, g, shift = {}) {
   const years = clamp(Math.round(num(g.years)) || 1, 1, 20);
   const price = Math.max(0, num(car.price));
@@ -104,6 +215,14 @@ function simulate(car, g, shift = {}) {
            residual: v0 * Math.pow(1 - d, years) };
 }
 
+/**
+ * Findet den Zeitpunkt, ab dem das andere Auto insgesamt günstiger wird.
+ * Zwischen zwei Jahren wird linear interpoliert.
+ * @param {SimResult} a  Ergebnis Auto A
+ * @param {SimResult} b  Ergebnis Auto B
+ * @returns {{year: number, cheaper: 0|1} | null}  Jahre ab Start und Index des Autos, das danach vorn
+ *   liegt, oder null, wenn sich die Linien nicht kreuzen
+ */
 function breakEven(a, b) {
   const diff = a.path.map((p,i) => b.path[i].total - p.total);
   let prev = null;
@@ -118,9 +237,17 @@ function breakEven(a, b) {
   }
   return null;
 }
+
+/** Tiefe Kopie eines einfachen Objekts (nur JSON-fähige Werte). */
 const clone = o => JSON.parse(JSON.stringify(o));
 
-// Gespeicherte oder importierte Daten auf bekannte Felder und Textwerte beschränken
+/**
+ * Macht aus gespeicherten oder importierten Daten einen sicheren Zustand.
+ * Grundlage sind die {@link DEFAULTS}. Übernommen werden nur bekannte Felder mit Text- oder
+ * Zahlwerten, gekürzt auf 40 Zeichen (Namen auf 30). Ein unbekannter Antrieb wird zu Benzin.
+ * @param {*} saved  Beliebige Daten, z. B. aus JSON.parse
+ * @returns {{general: General, cars: Car[]}}
+ */
 function merge(saved) {
   const s = clone(DEFAULTS);
   const take = (target, src) => {

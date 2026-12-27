@@ -1,11 +1,17 @@
 /* Oberfläche: Eingabefelder, Diagramme, Speichern und Laden. Braucht core.js */
 "use strict";
+/** Schlüssel im localStorage. */
 const STORE_KEY = "autokosten-v1";
 
+/** Antriebe, für die ein Feld sichtbar ist: alle bzw. alle mit Verbrennungsmotor. */
 const ALL = ["petrol","diesel","hybrid","phev","ev"];
 const ICE = ["petrol","diesel","hybrid","phev"];
 
-// [Schlüssel, Beschriftung, sichtbar bei Antrieb, Gruppe]
+/**
+ * Eingabefelder je Auto als [Schlüssel, Beschriftung, sichtbar bei Antrieb, Gruppe].
+ * Eine Beschriftung als Paar gilt für [Auto A, Auto B]. Gruppen: "main" immer offen,
+ * "tax" und "more" in aufklappbaren Bereichen.
+ */
 const CAR_FIELDS = [
   ["cons",  "Verbrauch real, l/100 km", ICE, "main"],
   ["kwh",   "Stromverbrauch, kWh/100 km", ["ev","phev"], "main"],
@@ -26,16 +32,22 @@ const CAR_FIELDS = [
 ];
 
 /* ---------- Oberfläche ---------- */
+/** Erstes Element zum CSS-Selektor. */
 const $ = s => document.querySelector(s);
+/** Betrag gerundet in deutscher Schreibweise, z. B. "4.642 €". */
 const eur = x => Math.round(x).toLocaleString("de-DE") + " €";
+/** Aktueller Zustand aller Eingaben: {general, cars}. */
 let state = load();
 
+/** Lädt die Eingaben aus dem localStorage, sonst die Beispielwerte. @returns {{general: General, cars: Car[]}} */
 function load() {
   try { return merge(JSON.parse(localStorage.getItem(STORE_KEY))); }
   catch (e) { return merge(null); /* Speicher gesperrt oder defekt: Beispielwerte */ }
 }
+/** Speichert die Eingaben im localStorage. Fehler (z. B. privater Modus) werden still ignoriert. */
 function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {} }
 
+/** Lädt die Eingaben als JSON-Datei `autokosten-JJJJ-MM-TT.json` herunter. */
 function exportFile() {
   const data = { app:"autokosten-vergleich", version:1, general:state.general, cars:state.cars };
   const blob = new Blob([JSON.stringify(data, null, 2)], { type:"application/json" });
@@ -44,6 +56,11 @@ function exportFile() {
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+/**
+ * Liest eine mit {@link exportFile} erstellte Datei ein. Nach einer Rückfrage ersetzt sie alle
+ * Eingaben. Ungültige Dateien werden mit einer Meldung abgelehnt.
+ * @param {File} [file]
+ */
 function importFile(file) {
   if (!file) return;
   if (file.size > 100000) { alert("Die Datei ist zu groß für eine Eingaben-Datei."); return; }
@@ -62,22 +79,40 @@ function importFile(file) {
   reader.readAsText(file);
 }
 
+/**
+ * Erzeugt ein HTML-Element. Inhalte werden als Text eingefügt, nie als HTML.
+ * @param {string} tag
+ * @param {Object<string, string>} [attrs]
+ * @param {...(Node|string)} kids
+ * @returns {HTMLElement}
+ */
 function el(tag, attrs = {}, ...kids) {
   const n = document.createElement(tag);
   for (const [k,v] of Object.entries(attrs)) n.setAttribute(k, v);
   n.append(...kids);
   return n;
 }
+/**
+ * Erzeugt ein SVG-Element für die Diagramme.
+ * @param {string} tag
+ * @param {Object<string, string|number>} [attrs]
+ * @param {string} [text]  Textinhalt, z. B. für <text>
+ * @returns {SVGElement}
+ */
 function svg(tag, attrs = {}, text) {
   const n = document.createElementNS("http://www.w3.org/2000/svg", tag);
   for (const [k,v] of Object.entries(attrs)) n.setAttribute(k, v);
   if (text !== undefined) n.textContent = text;
   return n;
 }
+/** Anzeigename von Auto i (0 = A, 1 = B), mit Ersatznamen, wenn leer. */
 const carName = i => state.cars[i].name.trim() || (i ? "Vergleichsauto" : "Mein Auto");
+/** Farbe von Auto i als CSS-Variable. */
 const carColor = i => i ? "var(--carB)" : "var(--carA)";
+/** Kleines farbiges Quadrat für Legenden. */
 const dot = color => el("span", { class:"dot", style:`background:${color}` });
 
+/** Baut die beiden Auto-Karten mit allen Eingabefeldern neu auf. */
 function buildCars() {
   const host = $("#cars");
   host.textContent = "";
@@ -110,6 +145,7 @@ function buildCars() {
   });
   showFields();
 }
+/** Blendet die Felder aus, die zum gewählten Antrieb nicht passen. */
 function showFields() {
   document.querySelectorAll("#cars > section").forEach((sec,i) => {
     sec.querySelectorAll("[data-types]").forEach(l => {
@@ -119,15 +155,18 @@ function showFields() {
 }
 
 const tip = $("#tip");
+/** Zeigt den Tooltip neben dem Zeiger, ohne aus dem Bild zu ragen. @param {PointerEvent} e @param {string} text */
 function showTip(e, text) {
   tip.textContent = text; tip.style.display = "block";
   const w = tip.offsetWidth, h = tip.offsetHeight;
   tip.style.left = clamp(e.clientX + 12, 8, innerWidth - w - 8) + "px";
   tip.style.top = Math.max(8, e.clientY - h - 12) + "px";
 }
+/** Versteckt den Tooltip. */
 const hideTip = () => { tip.style.display = "none"; };
 addEventListener("scroll", hideTip, { passive:true });
 
+/** Zeichnet die gestapelten Balken: Kosten pro Jahr je Posten. @param {SimResult[]} results */
 function drawBars(results) {
   const host = $("#bars"); host.textContent = "";
   const W = host.clientWidth || 600, right = 76, rowH = 58;
@@ -155,11 +194,13 @@ function drawBars(results) {
   host.append(root);
 }
 
+/** Runder Abstand der Gitterlinien (1, 2, 2,5 oder 5 × 10ⁿ) für etwa vier Linien bis max. @param {number} max @returns {number} */
 function niceStep(max) {
   const raw = max / 4, p = Math.pow(10, Math.floor(Math.log10(raw)));
   return [1,2,2.5,5,10].map(m => m * p).find(s => s >= raw);
 }
 
+/** Zeichnet das Liniendiagramm der aufsummierten Kosten, mit Tooltip je Jahr. @param {SimResult[]} results */
 function drawLine(results) {
   const host = $("#line"); host.textContent = "";
   const W = host.clientWidth || 600, H = 260, L = 56, R = 12, T = 10, B = 40;
@@ -196,6 +237,7 @@ function drawLine(results) {
   host.append(root);
 }
 
+/** Füllt die Tabelle „Alle Werte“. @param {SimResult[]} results */
 function drawTable(results) {
   const t = $("#table"); t.textContent = "";
   const N = results[0].years;
@@ -211,6 +253,7 @@ function drawTable(results) {
   t.append(row([`Restwert nach ${N} J.`, ...results.map(r => eur(r.residual))]));
 }
 
+/** Sammelt Hinweise auf fehlende oder unplausible Eingaben. @returns {string} Leer, wenn alles passt */
 function warnings() {
   const out = [];
   if (num(state.general.km) <= 0) out.push("Kilometer pro Jahr fehlen.");
@@ -229,6 +272,10 @@ function warnings() {
   return out.join(" ");
 }
 
+/**
+ * Rechnet alles neu und aktualisiert die Anzeige: Ergebnis, Bandbreite, Kacheln, Diagramme,
+ * Tabelle und Regler. Speichert danach die Eingaben. Läuft bei jeder Eingabe.
+ */
 function update() {
   // Regler "Spritpreis" wirkt nur auf die Anzeige, nicht auf die gespeicherten Preise
   const delta = num($("#fuelSlider").value) / 100;
@@ -275,6 +322,7 @@ function update() {
   save();
 }
 
+/** Überträgt die allgemeinen Eingaben aus dem Zustand in die Felder. */
 function fillGeneral() {
   document.querySelectorAll("[data-g]").forEach(i => { i.value = state.general[i.dataset.g]; });
 }

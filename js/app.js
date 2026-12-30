@@ -47,13 +47,23 @@ function load() {
 /** Speichert die Eingaben im localStorage. Fehler (z. B. privater Modus) werden still ignoriert. */
 function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {} }
 
-/** Laedt die Eingaben als JSON-Datei `autokosten-JJJJ-MM-TT.json` herunter. */
+/**
+ * Macht aus einem Autonamen einen Teil eines Dateinamens: Buchstaben (auch Umlaute) und Ziffern
+ * bleiben, alles andere wird zu einem Bindestrich.
+ * @param {string} name
+ * @returns {string}
+ */
+const fileNamePart = name => name.normalize("NFC").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
+
+/** Laedt die Eingaben als JSON-Datei `autokosten-<Auto 1>-vs-<Auto 2>-JJJJ-MM-TT.json` herunter. */
 function exportFile() {
   const data = { app:"autokosten-vergleich", version:1, general:state.general, cars:state.cars };
   const blob = new Blob([JSON.stringify(data, null, 2)], { type:"application/json" });
   const url = URL.createObjectURL(blob);
   // Download ueber einen unsichtbaren Link ausloesen, die Adresse danach wieder freigeben
-  const a = el("a", { href:url, download:`autokosten-${new Date().toISOString().slice(0,10)}.json` });
+  const names = state.cars.map((c, i) => fileNamePart(carName(i))).filter(Boolean).join("-vs-");
+  const fileName = ["autokosten", names, new Date().toISOString().slice(0,10)].filter(Boolean).join("-") + ".json";
+  const a = el("a", { href:url, download:fileName });
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

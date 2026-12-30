@@ -1,3 +1,10 @@
+/* Gestaltung der Seite. Kommentare in ASCII. */
+
+/* ---------- Farben ----------
+   Alle Farben stehen hier als Variablen und werden mit var(--name) benutzt, auch in app.js.
+   plane = Seitenhintergrund, surface = Karten, ink/ink2 = Haupt- und Nebentext,
+   grid/axis = Linien im Diagramm, border = Rahmen,
+   s1 bis s6 = Kostenposten (Zuordnung: CATS in core.js), carA/carB = die beiden Autos */
 :root {
   color-scheme: light dark;
   --plane:#f9f9f9; --surface:#ffffff; --ink:#191919; --ink2:#666666;
@@ -5,6 +12,7 @@
   --s1:#257de0; --s2:#f47230; --s3:#00b894; --s4:#f2a600; --s5:#ee7fac; --s6:#008a17;
   --carA:#6a4ce2; --carB:#ec4647;
 }
+/* Dunkler Modus: gleiche Variablen, andere Werte. Richtet sich nach der Geraete-Einstellung. */
 @media (prefers-color-scheme: dark) {
   :root {
     --plane:#0b0b0b; --surface:#191919; --ink:#efefef; --ink2:#9c9c9c;
@@ -13,22 +21,35 @@
     --carA:#9887ef; --carB:#eb6263;
   }
 }
+
+/* ---------- Grundlagen ---------- */
+/* Innenabstand und Rahmen zaehlen zur Breite dazu, so ragt nichts heraus */
 * { box-sizing:border-box; }
+/* hidden soll immer gelten, auch wenn eine andere Regel display setzt (z. B. label) */
 [hidden] { display:none !important; }
 body { margin:0; background:var(--plane); color:var(--ink);
   font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; }
+/* Unten viel Platz, damit die feste Leiste #sticky nichts verdeckt */
 main { max-width:920px; margin:0 auto; padding:16px 14px 90px; }
 h1 { font-size:1.5rem; margin:4px 0; }
 h2 { font-size:1.1rem; margin:0 0 10px; }
 p { margin:6px 0; }
 .muted { color:var(--ink2); font-size:.875rem; }
+
+/* ---------- Karten und Eingabefelder ---------- */
+/* min-width:0 erlaubt Schrumpfen im Raster, sonst koennte breiter Inhalt die Seite sprengen */
 .card { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:16px; margin-top:14px; min-width:0; }
+/* Beide Autos nebeneinander, auf dem Handy untereinander (siehe unten) */
 .cars { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+/* So viele Spalten, wie mit mindestens 145px Breite nebeneinander passen */
 .fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); gap:10px; align-items:end; }
 label { display:block; font-size:.8rem; color:var(--ink2); min-width:0; }
+/* Schrift mindestens 16px (1rem), sonst zoomt das iPhone beim Antippen hinein */
 input, select { width:100%; margin-top:3px; padding:8px 9px; font:inherit; font-size:1rem; color:var(--ink);
   background:var(--plane); border:1px solid var(--border); border-radius:8px; }
+/* Schieberegler ohne den Rahmen der Textfelder */
 input[type=range] { padding:0; background:none; border:0; }
+/* Element ueber die ganze Rasterbreite */
 .wide { grid-column:1/-1; }
 details { margin-top:12px; }
 summary { cursor:pointer; font-size:.9rem; padding:4px 0; }
@@ -36,28 +57,50 @@ details .fields { margin-top:8px; }
 button { font:inherit; font-size:.9rem; padding:7px 12px; border-radius:8px; border:1px solid var(--border);
   background:var(--surface); color:var(--ink); cursor:pointer; }
 .actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
+/* Farbiges Quadrat vor Autonamen und in Legenden */
 .dot { display:inline-block; width:11px; height:11px; border-radius:3px; margin-right:6px; }
+
+/* ---------- Ergebnis ---------- */
+/* overflow-wrap: lange Autonamen umbrechen statt ueberlaufen */
 #headline { font-size:1.35rem; font-weight:650; margin:0 0 4px; overflow-wrap:anywhere; }
+/* Kacheln mit den Kosten pro Monat */
 .tiles { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:12px; }
 .tile { border:1px solid var(--border); border-radius:10px; padding:10px 12px; min-width:0; }
 .tile b { display:block; font-size:1.6rem; }
 .tile span { font-size:.8rem; color:var(--ink2); overflow-wrap:anywhere; }
+
+/* ---------- Diagramme ---------- */
 .legend { display:flex; flex-wrap:wrap; gap:6px 14px; font-size:.82rem; color:var(--ink2); margin:8px 0; }
+/* Die SVG-Elemente erzeugt app.js */
 svg { display:block; width:100%; overflow:visible; }
 svg text { font:12px system-ui,-apple-system,"Segoe UI",sans-serif; fill:var(--ink2); }
 svg text.strong { fill:var(--ink); font-weight:600; }
 .chartwrap { position:relative; }
+/* Tooltip: position:fixed, weil app.js ihn an den Zeiger setzt. pointer-events:none, damit er
+   die Maus nicht abfaengt. pre-line uebernimmt die Zeilenumbrueche aus dem Text. */
 #tip { position:fixed; pointer-events:none; background:var(--surface); color:var(--ink); border:1px solid var(--border);
   border-radius:8px; padding:7px 10px; font-size:.82rem; box-shadow:0 4px 14px rgba(0,0,0,.18); display:none; z-index:10; max-width:260px; white-space:pre-line; }
+
+/* ---------- Tabelle ---------- */
+/* Bei wenig Platz scrollt nur die Tabelle seitlich, nicht die ganze Seite */
 .tablewrap { overflow-x:auto; }
+/* tabular-nums: alle Ziffern gleich breit, Betraege stehen sauber untereinander */
 table { width:100%; border-collapse:collapse; font-size:.9rem; font-variant-numeric:tabular-nums; }
 th, td { padding:6px 8px; border-bottom:1px solid var(--grid); text-align:right; }
+/* Betraege nicht umbrechen; die erste Spalte (Bezeichnung) steht links */
 td:not(:first-child) { white-space:nowrap; }
 th:first-child, td:first-child { text-align:left; }
 tr.sum td { font-weight:650; }
+
+/* ---------- Hinweise und feste Leiste ---------- */
+/* Warnung zu fehlenden Eingaben, app.js blendet sie bei Bedarf ein */
 #warn { color:var(--ink); border-left:3px solid #fbb315; padding-left:9px; display:none; }
+/* Kurzergebnis am unteren Rand, nur auf schmalen Bildschirmen sichtbar.
+   safe-area-inset-bottom haelt Abstand zur Bedienleiste des Handys. */
 #sticky { position:fixed; left:0; right:0; bottom:0; background:var(--surface); border-top:1px solid var(--border);
   padding:10px 14px calc(10px + env(safe-area-inset-bottom)); text-align:center; font-weight:600; font-size:.95rem; display:none; cursor:pointer; }
+
+/* ---------- Handy: Bildschirme bis 680px Breite ---------- */
 @media (max-width:680px) {
   .cars { grid-template-columns:1fr; gap:0; }
   .fields { grid-template-columns:1fr 1fr; }

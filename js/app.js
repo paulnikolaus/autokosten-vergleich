@@ -182,7 +182,7 @@ function drawBars(results) {
     root.append(svg("text", { x:0, y:y+13, class:"strong" }, carName(i)));
     let x = 0;
     // Durchschnitt pro Jahr je Posten, Posten unter 50 Cent weglassen
-    const parts = CATS.map(([k,label,col]) => ({ label, col, v: r.path[r.years].cat[k] / r.years })).filter(p => p.v > 0.5);
+    const parts = CATS.map(([k,label,col]) => ({ label, col, v: r.path[r.years].costs[k] / r.years })).filter(p => p.v > 0.5);
     parts.forEach((p,j) => {
       const w = p.v / max * (W - right);
       // 2px Luecke zwischen den Abschnitten; rr = runde Ecken nur am letzten Abschnitt
@@ -255,7 +255,7 @@ function drawTable(results) {
   const N = results[0].years;
   const row = (cells, cls, tag="td") => el("tr", cls ? { class:cls } : {}, ...cells.map(c => el(tag, {}, c)));
   t.append(row(["Pro Jahr", carName(0), carName(1)], "", "th"));
-  CATS.forEach(([k,label]) => t.append(row([label, ...results.map(r => eur(r.path[N].cat[k] / N))])));
+  CATS.forEach(([k,label]) => t.append(row([label, ...results.map(r => eur(r.path[N].costs[k] / N))])));
   t.append(row(["Summe pro Jahr", ...results.map(r => eur(r.annual))], "sum"));
   t.append(row([`Summe über ${N} J.`, ...results.map(r => eur(r.total))], "sum"));
   t.append(row(["Kosten pro km", ...results.map(r => {

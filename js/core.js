@@ -43,7 +43,7 @@
  * Stand nach t Jahren.
  * @typedef {Object} PathPoint
  * @property {number} t      Jahre ab Start (0 = Kaufzeitpunkt)
- * @property {Object<string, number>} cat  Aufsummierte Kosten je Posten aus {@link CATS} in Euro
+ * @property {Object<string, number>} costs  Aufsummierte Kosten je Posten aus {@link CATS} in Euro
  * @property {number} total  Summe aller Posten in Euro
  */
 
@@ -104,6 +104,12 @@ function num(v) {
   return Number.isFinite(v) ? v : 0;
 }
 /**
+ * Liest eine Zahl wie {@link num}, negative Eingaben zaehlen als 0.
+ * @param {string|number|null|undefined} v
+ * @returns {number}
+ */
+const positive = v => Math.max(0, num(v));
+/**
  * Begrenzt x auf den Bereich lo ... hi.
  * @param {number} x @param {number} lo @param {number} hi
  * @returns {number}
@@ -154,11 +160,11 @@ function evWeightTax(kg) {
  */
 function carTax(car, year) {
   // Betrag laut Bescheid hat Vorrang, auch eine eingetragene 0
-  if (String(car.taxOverride ?? "").trim() !== "") return Math.max(0, num(car.taxOverride));
+  if (String(car.taxOverride ?? "").trim() !== "") return positive(car.taxOverride);
   const reg = num(car.regYear);
 
   if (car.type === "ev") {
-    const full = evWeightTax(Math.max(0, num(car.weight)));
+    const full = evWeightTax(positive(car.weight));
     // Befreit sind nur E-Autos mit Erstzulassung bis 2030
     if (reg > 2030) return full;
     // Erstes Jahr mit Steuer: nach zehn Jahren, spaetestens 2036 (Befreiung endet am 31.12.2035)
@@ -168,7 +174,7 @@ function carTax(car, year) {
 
   // Sockel je angefangene 100 cm3 (Math.ceil): Diesel 9,50 Euro, Benzin und Hybride 2 Euro
   const perHundred = car.type === "diesel" ? 9.5 : 2;
-  const base = Math.ceil(Math.max(0, num(car.ccm)) / 100) * perHundred;
+  const base = Math.ceil(positive(car.ccm) / 100) * perHundred;
   // Sockel plus CO2-Anteil, auf volle Euro abgerundet
   return Math.floor(base + co2Tax(num(car.co2), reg));
 }
@@ -182,7 +188,7 @@ function carTax(car, year) {
  * @returns {number} Betrag in Euro/Jahr
  */
 function energyPerYear(car, g) {
-  const km = Math.max(0, num(g.km));
+  const km = positive(g.km);
 
   // Strompreis: Mittelwert aus zu Hause und oeffentlich, gewichtet nach dem Anteil Laden zu Hause (0 bis 1)
   const home = clamp(num(g.homeShare), 0, 100) / 100;
@@ -210,41 +216,47 @@ function energyPerYear(car, g) {
  * @returns {SimResult}
  */
 function simulate(car, g, shift = {}) {
-  // Eingaben lesen und auf sinnvolle Bereiche begrenzen (leerer Zeitraum = 1 Jahr)
+  // 1. Eingaben lesen (Prozentwerte als Anteil: 8 % = 0.08)
   const years = clamp(Math.round(num(g.years)) || 1, 1, 20);
-  const price = Math.max(0, num(car.price));
+  const price = positive(car.price);
   const markup = clamp(num(car.markup), 0, price);
-  const oneoff = Math.max(0, num(car.oneoff));
+  const lossRate = clamp(num(car.depr) + (shift.depr || 0), 0, 60) / 100;
+  const interestRate = positive(g.interest) / 100;
+  const maint = positive(car.maint) * (1 + (shift.maint || 0));
 
-  // Wertverlust d und Zins r als Anteil (0.08 = 8 %), shift verschiebt den Wertverlust fuer die Bandbreite
-  const d = clamp(num(car.depr) + (shift.depr || 0), 0, 60) / 100;
-  const r = Math.max(0, num(g.interest)) / 100;
-  // Restwert nach t Jahren, ausgehend vom Wert direkt nach dem Kauf
-  const residual = t => (price - markup) * Math.pow(1 - d, t);
+  // Restwert nach t Jahren: startet beim Wert direkt nach dem Kauf und sinkt jedes Jahr um lossRate
+  const residual = t => (price - markup) * Math.pow(1 - lossRate, t);
 
-  // Werkstatt, Reifen und HU pro Jahr; shift wirkt nur auf Wartung und Reparaturen
-  const maint = Math.max(0, num(car.maint)) * (1 + (shift.maint || 0));
-  const service = maint + Math.max(0, num(car.tyres)) + Math.max(0, num(car.other));
+  // 2. Stand am Kauftag: bisherige Kosten je Posten
+  const costs = { loss: markup + positive(car.oneoff), energy: 0, insurance: 0, service: 0, tax: 0, interest: 0 };
 
-  // Laufende Kosten, wachsen in der Schleife Jahr fuer Jahr
-  const run = { energy:0, insurance:0, service:0, tax:0, interest:0 };
+  // Verlauf: ein Eintrag je Jahr, Grundlage fuer Liniendiagramm und breakEven()
   const path = [];
-  for (let t = 0; t <= years; t++) {
-    // t = 0 ist der Kaufzeitpunkt, da sind noch keine laufenden Kosten angefallen
-    if (t > 0) {
-      run.energy += energyPerYear(car, g);
-      run.insurance += Math.max(0, num(car.insurance));
-      run.service += service;
-      // Das erste Jahr (t = 1) ist das Kalenderjahr START_YEAR
-      run.tax += carTax(car, START_YEAR + t - 1);
-      // Entgangene Zinsen auf das Geld, das zu Jahresbeginn im Auto steckt
-      run.interest += r * residual(t - 1);
-    }
-    // loss wird jedes Mal neu aus dem Restwert bestimmt; ...run kopiert den aktuellen Stand
-    const cat = { loss: oneoff + price - residual(t), ...run };
-    path.push({ t, cat, total: CATS.reduce((sum, [key]) => sum + cat[key], 0) });
+  // Haengt den aktuellen Stand nach t Jahren an den Verlauf an
+  const record = t => {
+    // Alle Kostenposten zusammenzaehlen; [key] nimmt aus jedem CATS-Eintrag nur den Schluessel, z. B. "loss"
+    let total = 0;
+    for (const [key] of CATS) total += costs[key];
+    // { ...costs } speichert eine Kopie, weil costs in den naechsten Jahren weiter waechst
+    path.push({ t, costs: { ...costs }, total });
+  };
+  // Erster Eintrag: der Kauftag, noch ohne laufende Kosten
+  record(0);
+
+  // 3. Jahr fuer Jahr die Kosten dazuzaehlen
+  for (let t = 1; t <= years; t++) {
+    costs.energy += energyPerYear(car, g);
+    costs.insurance += positive(car.insurance);
+    costs.service += maint + positive(car.tyres) + positive(car.other);
+    costs.tax += carTax(car, START_YEAR + t - 1);
+    // Zinsen auf den Restwert zu Jahresbeginn
+    costs.interest += residual(t - 1) * interestRate;
+    // Wertverlust in diesem Jahr: Restwert vorher minus nachher
+    costs.loss += residual(t - 1) - residual(t);
+    record(t);
   }
 
+  // 4. Ergebnis: Summe, Durchschnitt pro Jahr und Restwert am Ende
   const total = path[years].total;
   return { years, path, total, annual: total / years, residual: residual(years) };
 }
@@ -304,6 +316,6 @@ function merge(saved) {
 
 // Fuer Tests mit Node, im Browser ohne Wirkung
 if (typeof module !== "undefined") {
-  module.exports = { START_YEAR, DEFAULTS, TYPES, CATS, num, clamp, co2Tax, evWeightTax, carTax,
+  module.exports = { START_YEAR, DEFAULTS, TYPES, CATS, num, positive, clamp, co2Tax, evWeightTax, carTax,
                      energyPerYear, simulate, breakEven, clone, merge };
 }

@@ -210,16 +210,22 @@ function energyPerYear(car, g) {
  * @returns {SimResult}
  */
 function simulate(car, g, shift = {}) {
+  // Eingaben lesen und auf sinnvolle Bereiche begrenzen (leerer Zeitraum = 1 Jahr)
   const years = clamp(Math.round(num(g.years)) || 1, 1, 20);
   const price = Math.max(0, num(car.price));
   const markup = clamp(num(car.markup), 0, price);
   const oneoff = Math.max(0, num(car.oneoff));
-  // v0 = Wert direkt nach dem Kauf, d = Wertverlust und r = Zins als Anteil (0.08 = 8 %)
-  const v0 = price - markup;
+
+  // Wertverlust d und Zins r als Anteil (0.08 = 8 %), shift verschiebt den Wertverlust fuer die Bandbreite
   const d = clamp(num(car.depr) + (shift.depr || 0), 0, 60) / 100;
   const r = Math.max(0, num(g.interest)) / 100;
+  // Restwert nach t Jahren, ausgehend vom Wert direkt nach dem Kauf
+  const residual = t => (price - markup) * Math.pow(1 - d, t);
+
+  // Werkstatt, Reifen und HU pro Jahr; shift wirkt nur auf Wartung und Reparaturen
   const maint = Math.max(0, num(car.maint)) * (1 + (shift.maint || 0));
-  const service = maint + Math.max(0,num(car.tyres)) + Math.max(0,num(car.other));
+  const service = maint + Math.max(0, num(car.tyres)) + Math.max(0, num(car.other));
+
   // Laufende Kosten, wachsen in der Schleife Jahr fuer Jahr
   const run = { energy:0, insurance:0, service:0, tax:0, interest:0 };
   const path = [];
@@ -229,16 +235,18 @@ function simulate(car, g, shift = {}) {
       run.energy += energyPerYear(car, g);
       run.insurance += Math.max(0, num(car.insurance));
       run.service += service;
+      // Das erste Jahr (t = 1) ist das Kalenderjahr START_YEAR
       run.tax += carTax(car, START_YEAR + t - 1);
-      run.interest += r * v0 * Math.pow(1 - d, t - 1);
+      // Entgangene Zinsen auf das Geld, das zu Jahresbeginn im Auto steckt
+      run.interest += r * residual(t - 1);
     }
     // loss wird jedes Mal neu aus dem Restwert bestimmt; ...run kopiert den aktuellen Stand
-    const cat = { loss: oneoff + price - v0 * Math.pow(1 - d, t), ...run };
-    path.push({ t, cat, total: CATS.reduce((s,[k]) => s + cat[k], 0) });
+    const cat = { loss: oneoff + price - residual(t), ...run };
+    path.push({ t, cat, total: CATS.reduce((sum, [key]) => sum + cat[key], 0) });
   }
-  const end = path[years];
-  return { years, path, total: end.total, annual: end.total / years,
-           residual: v0 * Math.pow(1 - d, years) };
+
+  const total = path[years].total;
+  return { years, path, total, annual: total / years, residual: residual(years) };
 }
 
 /**

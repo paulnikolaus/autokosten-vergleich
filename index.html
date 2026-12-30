@@ -2,7 +2,9 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
+<!-- Passt die Breite an das Display an, wichtig fuers Handy -->
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Datenschutz: nicht in Suchmaschinen aufnehmen, beim Klick auf Links keine Herkunft mitsenden -->
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
 <title>Autokosten-Vergleich</title>
@@ -14,12 +16,16 @@
   <p class="muted">Behalten oder wechseln? Zwei Autos, alle jährlichen Kosten. Die Eingaben bleiben auf diesem Gerät.
   Vorausgefüllt sind <strong>Beispielwerte</strong>, bitte überschreiben.</p>
 
+  <!-- Allgemeine Eingaben, gelten fuer beide Autos.
+       data-g nennt das Feld in state.general; app.js fuellt und liest die Felder darueber.
+       inputmode waehlt die passende Zahlentastatur auf dem Handy. -->
   <section class="card">
     <h2>Deine Nutzung</h2>
     <div class="fields" id="general">
       <label>Kilometer pro Jahr<input data-g="km" inputmode="numeric"></label>
       <label>Betrachtung in Jahren (ab 2027)<input data-g="years" inputmode="numeric"></label>
     </div>
+    <!-- Aufklappbar, damit die Seite anfangs uebersichtlich bleibt -->
     <details>
       <summary>Preise und Annahmen</summary>
       <div class="fields">
@@ -38,15 +44,20 @@
     </details>
   </section>
 
+  <!-- Eingabekarten fuer Auto A und B: bleibt hier leer, buildCars() in app.js erzeugt den Inhalt -->
   <div class="cars" id="cars"></div>
+  <!-- Eingaben als JSON-Datei sichern oder laden, oder alles zuruecksetzen -->
   <div class="actions">
     <button type="button" id="export">Eingaben speichern (Datei)</button>
     <button type="button" id="import">Eingaben laden (Datei)</button>
+    <!-- Unsichtbare Dateiauswahl, wird ueber den Knopf "Eingaben laden" geoeffnet -->
     <input type="file" id="importFile" accept=".json,application/json" hidden>
     <button type="button" id="reset">Auf Beispielwerte zurücksetzen</button>
   </div>
   <p class="muted">Mit der Datei lassen sich die Eingaben sichern oder auf ein anderes Gerät mitnehmen.</p>
 
+  <!-- Ergebnis: Warnungen, Kernaussage, Bandbreite und Kosten pro Monat, gefuellt von update().
+       aria-live: Screenreader lesen Aenderungen vor. -->
   <section class="card" id="results" aria-live="polite">
     <p id="warn"></p>
     <p id="headline"></p>
@@ -54,6 +65,8 @@
     <div class="tiles" id="tiles"></div>
   </section>
 
+  <!-- Regler zum Ausprobieren. Kilometer aendern die Eingabe oben mit,
+       der Spritpreis (Auf-/Abschlag in Cent je Liter) wirkt nur auf die Anzeige. -->
   <section class="card">
     <h2>Was wäre, wenn?</h2>
     <div class="fields">
@@ -62,6 +75,7 @@
     </div>
   </section>
 
+  <!-- Balkendiagramm, gezeichnet von drawBars() -->
   <section class="card">
     <h2>Kosten pro Jahr nach Posten</h2>
     <p class="muted">Durchschnitt über den Betrachtungszeitraum</p>
@@ -69,6 +83,7 @@
     <div class="chartwrap" id="bars"></div>
   </section>
 
+  <!-- Liniendiagramm, gezeichnet von drawLine(); #breakeven nennt, ab wann ein Auto insgesamt vorn liegt -->
   <section class="card">
     <h2>Aufsummierte Kosten über die Jahre</h2>
     <p class="muted" id="breakeven"></p>
@@ -76,6 +91,7 @@
     <div class="chartwrap" id="line"></div>
   </section>
 
+  <!-- Tabelle, gefuellt von drawTable(), und Erklaerung der Rechnung -->
   <section class="card">
     <h2>Alle Werte</h2>
     <div class="tablewrap"><table id="table"></table></div>
@@ -91,9 +107,12 @@
     </details>
   </section>
 </main>
+<!-- Kurzergebnis, ein Tipp darauf springt zum Ergebnis -->
 <div id="sticky"></div>
+<!-- Tooltip fuer die Diagramme, gesteuert von showTip() und hideTip() -->
 <div id="tip"></div>
 
+<!-- Reihenfolge wichtig: app.js braucht core.js. Am Seitenende, damit alle Elemente schon da sind. -->
 <script src="js/core.js"></script>
 <script src="js/app.js"></script>
 </body>

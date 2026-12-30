@@ -93,13 +93,15 @@ const CATS = [
  * @returns {number}
  */
 function num(v) {
-  if (typeof v === "number") return Number.isFinite(v) ? v : 0;
-  let s = String(v ?? "").trim().replace(/\s/g,"");
-  // Mit Komma: Punkte sind Tausenderpunkte. Ohne Komma nur bei Dreiergruppen ("15.000"), sonst Dezimalpunkt ("1.95")
-  if (s.includes(",")) s = s.replace(/\./g,"").replace(",",".");
-  else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g,"");
-  const n = Number(s);
-  return Number.isFinite(n) ? n : 0;
+  if (typeof v !== "number") {
+    let s = String(v ?? "").replace(/\s/g, "");
+    // Deutsche Schreibweise: enthaelt ein Komma ("1.234,5") oder Punkte nur vor Dreiergruppen ("15.000").
+    // Dann Tausenderpunkte entfernen und das Komma zum Dezimalpunkt machen. "1.95" bleibt, wie es ist.
+    if (s.includes(",") || /^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, "").replace(",", ".");
+    v = Number(s);
+  }
+  // Unlesbares (NaN) oder Unendliches zaehlt als 0
+  return Number.isFinite(v) ? v : 0;
 }
 /**
  * Begrenzt x auf den Bereich lo ... hi.
@@ -151,17 +153,24 @@ function evWeightTax(kg) {
  * @returns {number} Betrag in Euro
  */
 function carTax(car, year) {
+  // Betrag laut Bescheid hat Vorrang, auch eine eingetragene 0
   if (String(car.taxOverride ?? "").trim() !== "") return Math.max(0, num(car.taxOverride));
   const reg = num(car.regYear);
+
   if (car.type === "ev") {
     const full = evWeightTax(Math.max(0, num(car.weight)));
+    // Befreit sind nur E-Autos mit Erstzulassung bis 2030
     if (reg > 2030) return full;
-    // Erstes Jahr mit Steuer. clamp ergibt davor 0 (befreit) und ab dann 1 (volle Steuer)
-    const exemptEnd = Math.min(reg + 10, 2036);
-    return full * clamp(year + 1 - exemptEnd, 0, 1);
+    // Erstes Jahr mit Steuer: nach zehn Jahren, spaetestens 2036 (Befreiung endet am 31.12.2035)
+    const firstTaxYear = Math.min(reg + 10, 2036);
+    return year >= firstTaxYear ? full : 0;
   }
+
+  // Sockel je angefangene 100 cm3 (Math.ceil): Diesel 9,50 Euro, Benzin und Hybride 2 Euro
   const perHundred = car.type === "diesel" ? 9.5 : 2;
-  return Math.floor(Math.ceil(Math.max(0,num(car.ccm)) / 100) * perHundred + co2Tax(num(car.co2), reg));
+  const base = Math.ceil(Math.max(0, num(car.ccm)) / 100) * perHundred;
+  // Sockel plus CO2-Anteil, auf volle Euro abgerundet
+  return Math.floor(base + co2Tax(num(car.co2), reg));
 }
 
 /**
@@ -174,12 +183,20 @@ function carTax(car, year) {
  */
 function energyPerYear(car, g) {
   const km = Math.max(0, num(g.km));
-  const home = clamp(num(g.homeShare),0,100) / 100;
+
+  // Strompreis: Mittelwert aus zu Hause und oeffentlich, gewichtet nach dem Anteil Laden zu Hause (0 bis 1)
+  const home = clamp(num(g.homeShare), 0, 100) / 100;
   const elPrice = home * num(g.elHome) + (1 - home) * num(g.elPublic);
+  // Hybride und Plug-in-Hybride tanken Benzin
   const fuelPrice = car.type === "diesel" ? num(g.diesel) : num(g.petrol);
+
   // Elektrisch gefahrener Anteil: E-Auto 1, Plug-in laut Eingabe, sonst 0
-  const share = car.type === "ev" ? 1 : car.type === "phev" ? clamp(num(car.eShare),0,100) / 100 : 0;
-  return km / 100 * (share * num(car.kwh) * elPrice + (1 - share) * num(car.cons) * fuelPrice);
+  const share = car.type === "ev" ? 1 : car.type === "phev" ? clamp(num(car.eShare), 0, 100) / 100 : 0;
+
+  // Kosten je 100 km, weil auch der Verbrauch je 100 km angegeben ist
+  const electricPer100 = share * num(car.kwh) * elPrice;
+  const fuelPer100 = (1 - share) * num(car.cons) * fuelPrice;
+  return km / 100 * (electricPer100 + fuelPer100);
 }
 
 /**
